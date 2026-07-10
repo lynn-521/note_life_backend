@@ -1,0 +1,29 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.Python
+venv/
+.venv/
+env/
+.env
+*.db
+*.sqlite3
+
+# ---- 运行时数据（SQLite 挂在 ./data 卷，不入库）----
+data/
+app/data/
+
+# ---- 测试缓存 ----
+.pytest_cache/
+.cache/
+
+# ---- 编辑器 / 系统 ----
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# ---- 容器 ----
+.dockerignore 已在仓库内，忽略本地覆盖
+*.local.env

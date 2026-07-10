@@ -1,0 +1,15 @@
+services:
+  family-butler-backend:
+    build: .
+    image: family-butler-backend:latest
+    container_name: family-butler-backend
+    environment:
+      - FAMILY_TOKEN=${FAMILY_TOKEN}          # 在家庭服务器 .env 中设定
+      - CORS_ORIGINS=${CORS_ORIGINS:-*}       # 默认允许所有家庭内网端
+      - DB_PATH=/app/data/app.db
+      - PORT=8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data                       # SQLite 单文件卷，重启不丢
+    restart: unless-stopped
