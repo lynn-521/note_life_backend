@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, BeforeValidator, PlainSerializer
 from typing_extensions import Annotated
 
-from app.crud import _dt_to_iso_z, _to_naive_utc
+from app.crud import _dt_to_iso_z, _to_naive_utc, now_utc
 from app.enums import (
     CategoryKind,
     ChannelType,
@@ -79,7 +79,7 @@ class ProductSchema(BaseSchema):
     id: str
     name: str
     categoryId: str
-    unit: str
+    unit: str = "个"
     barcode: Optional[str] = None
     location: Optional[str] = None
     lowStockThreshold: int = 1
@@ -92,7 +92,7 @@ class ProductSchema(BaseSchema):
 class StockBatchSchema(BaseSchema):
     id: str
     productId: str
-    quantity: float
+    quantity: float = 0.0
     expireDate: Optional[UtcDateTime] = None
     batchNo: Optional[str] = None
     inboundAt: UtcDateTime
@@ -105,7 +105,7 @@ class StockBatchSchema(BaseSchema):
 class InboundOrderSchema(BaseSchema):
     id: str
     productId: str
-    qty: float
+    qty: float = 0.0
     operatorId: str
     at: UtcDateTime
     note: Optional[str] = None
@@ -118,10 +118,10 @@ class InboundOrderSchema(BaseSchema):
 class OutboundOrderSchema(BaseSchema):
     id: str
     productId: str
-    qty: float
+    qty: float = 0.0
     reason: OutboundReason = OutboundReason.consume
     operatorId: str
-    at: UtcDateTime
+    at: UtcDateTime = Field(default_factory=lambda: now_utc())
     note: Optional[str] = None
     createdAt: Optional[UtcDateTime] = None
     updatedAt: Optional[UtcDateTime] = None
@@ -139,7 +139,7 @@ class MedicationSchema(BaseSchema):
     memberId: str
     name: str
     type: MedicationType = MedicationType.medicine
-    dosage: str
+    dosage: str = ""
     frequency: Frequency = Frequency.dailyN
     times: List[str] = Field(default_factory=list)
     startDate: Optional[UtcDateTime] = None
@@ -155,7 +155,7 @@ class DoseScheduleSchema(BaseSchema):
     id: str
     medicationId: str
     memberId: str
-    scheduledTime: UtcDateTime
+    scheduledTime: UtcDateTime = Field(default_factory=lambda: now_utc())
     createdAt: Optional[UtcDateTime] = None
     updatedAt: Optional[UtcDateTime] = None
     version: int = 1
@@ -166,7 +166,7 @@ class DoseLogSchema(BaseSchema):
     id: str
     medicationId: str
     memberId: str
-    scheduledTime: UtcDateTime
+    scheduledTime: UtcDateTime = Field(default_factory=lambda: now_utc())
     status: DoseStatus = DoseStatus.pending
     takenAt: Optional[UtcDateTime] = None
     note: Optional[str] = None
@@ -195,7 +195,7 @@ class RecipeCookableBySchema(BaseSchema):
 class RecipeSchema(BaseSchema):
     id: str
     name: str
-    steps: str
+    steps: str = ""
     servings: int = 1
     tags: List[str] = Field(default_factory=list)
     authorId: str
@@ -209,8 +209,8 @@ class RecipeSchema(BaseSchema):
 
 class DailyMealSchema(BaseSchema):
     id: str
-    date: UtcDateTime
-    mealType: MealType
+    date: UtcDateTime = Field(default_factory=lambda: now_utc())
+    mealType: MealType = MealType.breakfast
     recipeId: str
     createdAt: Optional[UtcDateTime] = None
     updatedAt: Optional[UtcDateTime] = None
@@ -240,8 +240,8 @@ class MemoSchema(BaseSchema):
 class TravelPlanSchema(BaseSchema):
     id: str
     title: str
-    start: UtcDateTime
-    end: UtcDateTime
+    start: UtcDateTime = Field(default_factory=lambda: now_utc())
+    end: UtcDateTime = Field(default_factory=lambda: now_utc())
     memberIds: List[str] = Field(default_factory=list)
     createdAt: Optional[UtcDateTime] = None
     updatedAt: Optional[UtcDateTime] = None
@@ -252,8 +252,8 @@ class TravelPlanSchema(BaseSchema):
 class TravelDaySchema(BaseSchema):
     id: str
     planId: str
-    dayIndex: int
-    date: UtcDateTime
+    dayIndex: int = 0
+    date: UtcDateTime = Field(default_factory=lambda: now_utc())
     agenda: str = ""
     createdAt: Optional[UtcDateTime] = None
     updatedAt: Optional[UtcDateTime] = None
@@ -283,8 +283,8 @@ class TravelItemSchema(BaseSchema):
 
 class ReminderRuleSchema(BaseSchema):
     id: str
-    type: ReminderType
-    sourceRef: str
+    type: ReminderType = ReminderType.custom
+    sourceRef: str = ""
     channel: ChannelType = ChannelType.localLog
     config: Dict[str, Any] = Field(default_factory=dict)
     memberId: Optional[str] = None
@@ -298,7 +298,7 @@ class ReminderRuleSchema(BaseSchema):
 class ReminderLogSchema(BaseSchema):
     id: str
     ruleId: str
-    firedAt: UtcDateTime
+    firedAt: UtcDateTime = Field(default_factory=lambda: now_utc())
     channel: ChannelType = ChannelType.localLog
     status: str = "pending"
     payload: Optional[str] = None
