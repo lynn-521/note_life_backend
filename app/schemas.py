@@ -58,7 +58,7 @@ class MemberSchema(BaseSchema):
     avatar: Optional[str] = None
     role: MemberRole = MemberRole.member
     wxUid: Optional[str] = None
-    color: int
+    color: int = 0
     createdAt: Optional[UtcDateTime] = None
     updatedAt: Optional[UtcDateTime] = None
     version: int = 1
@@ -95,7 +95,7 @@ class StockBatchSchema(BaseSchema):
     quantity: float = 0.0
     expireDate: Optional[UtcDateTime] = None
     batchNo: Optional[str] = None
-    inboundAt: UtcDateTime
+    inboundAt: UtcDateTime = Field(default_factory=lambda: now_utc())
     createdAt: Optional[UtcDateTime] = None
     updatedAt: Optional[UtcDateTime] = None
     version: int = 1
@@ -107,7 +107,7 @@ class InboundOrderSchema(BaseSchema):
     productId: str
     qty: float = 0.0
     operatorId: str
-    at: UtcDateTime
+    at: UtcDateTime = Field(default_factory=lambda: now_utc())
     note: Optional[str] = None
     createdAt: Optional[UtcDateTime] = None
     updatedAt: Optional[UtcDateTime] = None

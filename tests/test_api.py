@@ -116,3 +116,81 @@ def test_partial_request_uses_defaults():
     # 验证 Pydantic schema default 与 ORM default 一致
     assert pulled["unit"] == "个"
     assert pulled["lowStockThreshold"] == 1
+
+    # --- 回归：补 3 个漏 default 的字段 ---
+    # 1) MemberSchema.color: int = 0
+    member = {
+        "id": "mem_partial_default",
+        "name": "缺字段测试成员",
+        "role": "member",
+        # 故意不传 color / avatar / wxUid
+        "version": 1,
+        "updatedAt": "2024-01-01T00:00:00.000Z",
+        "deletedAt": None,
+    }
+    r = client.post(
+        "/sync/push",
+        json={"changes": {"members": [member]}},
+        headers=HEADERS,
+    )
+    assert r.status_code == 200, f"members push failed: {r.text}"
+
+    r3 = client.post(
+        "/sync/pull?since=1970-01-01T00:00:00.000Z", headers=HEADERS
+    )
+    assert r3.status_code == 200
+    members = {m["id"]: m for m in r3.json()["changes"].get("members", [])}
+    assert "mem_partial_default" in members
+    assert members["mem_partial_default"]["color"] == 0
+
+    # 2) InboundOrderSchema.at: UtcDateTime = Field(default_factory=now_utc)
+    inbound = {
+        "id": "ino_partial_default",
+        "productId": "prd_milk",
+        "operatorId": "mem_dad",
+        # 故意不传 at / qty / note
+        "version": 1,
+        "updatedAt": "2024-01-01T00:00:00.000Z",
+        "deletedAt": None,
+    }
+    r = client.post(
+        "/sync/push",
+        json={"changes": {"inbound": [inbound]}},
+        headers=HEADERS,
+    )
+    assert r.status_code == 200, f"inbound push failed: {r.text}"
+
+    r4 = client.post(
+        "/sync/pull?since=1970-01-01T00:00:00.000Z", headers=HEADERS
+    )
+    assert r4.status_code == 200
+    inbounds = {i["id"]: i for i in r4.json()["changes"].get("inbound", [])}
+    assert "ino_partial_default" in inbounds
+    assert inbounds["ino_partial_default"]["at"] is not None
+    assert inbounds["ino_partial_default"]["qty"] == 0.0
+
+    # 3) StockBatchSchema.inboundAt: UtcDateTime = Field(default_factory=now_utc)
+    # 需要先 push 一个 product 引用（用现有的 prd_milk）
+    batch = {
+        "id": "bat_partial_default",
+        "productId": "prd_milk",
+        "quantity": 1.0,
+        # 故意不传 inboundAt / expireDate / batchNo
+        "version": 1,
+        "updatedAt": "2024-01-01T00:00:00.000Z",
+        "deletedAt": None,
+    }
+    r = client.post(
+        "/sync/push",
+        json={"changes": {"stockBatches": [batch]}},
+        headers=HEADERS,
+    )
+    assert r.status_code == 200, f"stockBatches push failed: {r.text}"
+
+    r5 = client.post(
+        "/sync/pull?since=1970-01-01T00:00:00.000Z", headers=HEADERS
+    )
+    assert r5.status_code == 200
+    batches = {b["id"]: b for b in r5.json()["changes"].get("stockBatches", [])}
+    assert "bat_partial_default" in batches
+    assert batches["bat_partial_default"]["inboundAt"] is not None
