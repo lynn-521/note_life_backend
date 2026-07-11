@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.auth import require_token
-from app.crud import _now_iso, now_utc, orm_to_schema_dict, schema_to_orm_kwargs
+from app.crud import _now_iso, _to_naive_utc, now_utc, orm_to_schema_dict, schema_to_orm_kwargs
 from app.db import get_db
 from app.models import Recipe, RecipeCookableBy, RecipeIngredient
 from app.registry import REGISTRY
@@ -30,6 +30,9 @@ def pull(
     db: Session = Depends(get_db),
 ) -> SyncPullResp:
     """拉取 since 之后的全部变更（含软删）。"""
+    # 关键：库内 updated_at 一律存 naive UTC；App 传 ISO Z 进来是 aware UTC。
+    # 此处统一规整为 naive UTC，避免 ORM 比较时抛 TypeError。
+    since = _to_naive_utc(since)
     changes: dict[str, list[dict]] = {}
 
     for key, (model, schema, _, _) in REGISTRY.items():
@@ -117,5 +120,5 @@ def push(req: SyncPushReq, db: Session = Depends(get_db)) -> dict:
                     )
                 for mid in inst.cookableBy:
                     db.add(RecipeCookableBy(recipe_id=rid, member_id=mid))
-        db.commit()
-        return {"applied": applied, "serverNow": _now_iso()}
+    db.commit()
+    return {"applied": applied, "serverNow": _now_iso()}
