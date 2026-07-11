@@ -80,3 +80,39 @@ def test_stock_levels_aggregation():
     levels = {item["productId"]: item["level"] for item in r.json()}
     assert "prd_milk" in levels
     assert levels["prd_milk"] == 7.0
+
+
+def test_partial_request_uses_defaults():
+    """⑤ push product 时缺省 unit / lowStockThreshold → 服务端补齐 ORM 默认值（"个" / 1）。
+
+    验证 Pydantic schema 的 default 与 ORM column default 对齐：
+    客户端（如 curl 或后续 SDK）不传带默认值的字段时不再 422，
+    pull 回看时这些字段已被 schema 默认值填好。
+    """
+    product = {
+        "id": "prd_partial_default",
+        "name": "缺字段测试商品",
+        "categoryId": "cat_food",
+        # 故意不传 unit / lowStockThreshold / barcode / location
+        "version": 1,
+        "updatedAt": "2024-01-01T00:00:00.000Z",
+        "deletedAt": None,
+    }
+    r = client.post(
+        "/sync/push",
+        json={"changes": {"products": [product]}},
+        headers=HEADERS,
+    )
+    assert r.status_code == 200
+    assert r.json()["applied"] >= 1
+
+    r2 = client.post(
+        "/sync/pull?since=1970-01-01T00:00:00.000Z", headers=HEADERS
+    )
+    assert r2.status_code == 200
+    products = {p["id"]: p for p in r2.json()["changes"].get("products", [])}
+    assert "prd_partial_default" in products
+    pulled = products["prd_partial_default"]
+    # 验证 Pydantic schema default 与 ORM default 一致
+    assert pulled["unit"] == "个"
+    assert pulled["lowStockThreshold"] == 1
