@@ -251,3 +251,64 @@ def test_auth_correct_token_returns_2xx():
     client = _make_client()
     r = client.get("/members", headers=HEADERS)
     assert 200 <= r.status_code < 300
+
+
+# ---------------------------------------------------------------------------
+# 5. P0 回归：push 多表 / pull aware since
+# ---------------------------------------------------------------------------
+def test_push_multi_table_all_keys_persisted():
+    """一次 push body 含两个 key → 所有 key 的记录必须全部落库（回归：缩进 bug 曾导致首 key 之后全部静默丢失）。"""
+    client = _make_client()
+    body = {
+        "changes": {
+            "members": [
+                {
+                    "id": "mem_multi_a",
+                    "name": "多表甲",
+                    "color": 100,
+                    "role": "member",
+                    "version": 1,
+                    "updatedAt": _iso(datetime(2024, 1, 1, tzinfo=timezone.utc)),
+                    "deletedAt": None,
+                }
+            ],
+            "categories": [
+                {
+                    "id": "cat_multi_a",
+                    "name": "多表分类甲",
+                    "kind": "food",
+                    "version": 1,
+                    "updatedAt": _iso(datetime(2024, 1, 1, tzinfo=timezone.utc)),
+                    "deletedAt": None,
+                }
+            ],
+        }
+    }
+    r = client.post("/sync/push", json=body, headers=HEADERS)
+    assert r.status_code == 200
+    # 两 key 共 2 条，applied 必须 ≥ 2（关键：非 1）
+    assert r.json()["applied"] >= 2
+
+    # pull 验证两个 key 都落库
+    r2 = client.post(
+        "/sync/pull?since=1970-01-01T00:00:00.000Z", headers=HEADERS
+    )
+    assert r2.status_code == 200
+    changes = r2.json()["changes"]
+    member_ids = {m["id"] for m in changes.get("members", [])}
+    category_ids = {c["id"] for c in changes.get("categories", [])}
+    assert "mem_multi_a" in member_ids
+    assert "cat_multi_a" in category_ids
+
+
+def test_pull_with_aware_since_iso_z():
+    """pull 的 since 传 Aware ISO Z 字符串 → 必须 200 不抛 TypeError（回归：aware/naive 混比）。"""
+    client = _make_client()
+    # App 端惯例：since 用 UTC ISO 以 Z 结尾（被 FastAPI 解析为 aware datetime）
+    r = client.post(
+        "/sync/pull?since=2024-01-01T00:00:00.000Z", headers=HEADERS
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert "changes" in body
+    assert "syncedAt" in body
