@@ -194,3 +194,87 @@ def test_partial_request_uses_defaults():
     batches = {b["id"]: b for b in r5.json()["changes"].get("stockBatches", [])}
     assert "bat_partial_default" in batches
     assert batches["bat_partial_default"]["inboundAt"] is not None
+
+
+# ---------------------------------------------------------------------------
+# 6. 拍照入库：/inbound/detect（mock 多物识别 stub，预留 LLM 接入）
+# ---------------------------------------------------------------------------
+def test_inbound_detect_returns_mock_detections():
+    """⑥ POST /inbound/detect 接受 multipart 图片，返回 imageId + 3 个候选 detections。
+
+    验证要点：
+    - 200 status
+    - imageId 以 `img_` 开头
+    - detections 长度 == 3（番茄 / 生菜 / 生姜）
+    - 每个 detection 都有 id / label / categoryHint / confidence / bbox
+    - bbox 4 个字段（x / y / w / h）都在 [0, 1]
+    - confidence 在 [0.7, 0.95]
+    - categoryHint == "food"
+    """
+    from io import BytesIO
+
+    from PIL import Image
+
+    # 用 PIL 生成 1x1 红色 PNG
+    buf = BytesIO()
+    Image.new("RGB", (1, 1), (255, 0, 0)).save(buf, format="PNG")
+    png_bytes = buf.getvalue()
+
+    r = client.post(
+        "/inbound/detect",
+        files={"file": ("test.png", png_bytes, "image/png")},
+        headers=HEADERS,
+    )
+    assert r.status_code == 200, f"detect failed: {r.text}"
+    body = r.json()
+
+    # 1. imageId 格式
+    assert "imageId" in body
+    assert isinstance(body["imageId"], str)
+    assert body["imageId"].startswith("img_")
+
+    # 2. detections 长度
+    assert "detections" in body
+    detections = body["detections"]
+    assert isinstance(detections, list)
+    assert len(detections) == 3, f"expected 3 detections, got {len(detections)}"
+
+    # 3. 字段完整性 + 格式
+    labels = set()
+    for det in detections:
+        assert det["id"].startswith("det_")
+        assert det["label"] in {"番茄", "生菜", "生姜"}
+        labels.add(det["label"])
+        assert det["categoryHint"] == "food"
+        assert 0.7 <= det["confidence"] <= 0.95
+
+        bbox = det["bbox"]
+        for key in ("x", "y", "w", "h"):
+            assert key in bbox, f"missing bbox.{key} in {det}"
+            assert 0.0 <= bbox[key] <= 1.0, f"bbox.{key}={bbox[key]} out of [0,1]"
+        # x + w ≤ 1 且 y + h ≤ 1（bbox 不出图）
+        assert bbox["x"] + bbox["w"] <= 1.0 + 1e-9
+        assert bbox["y"] + bbox["h"] <= 1.0 + 1e-9
+        # w / h > 0
+        assert bbox["w"] > 0
+        assert bbox["h"] > 0
+
+    # 4. 三个 label 都要在
+    assert labels == {"番茄", "生菜", "生姜"}
+
+
+def test_inbound_detect_requires_token():
+    """⑦ 无 token 访问 /inbound/detect → 401。"""
+    from io import BytesIO
+
+    from PIL import Image
+
+    buf = BytesIO()
+    Image.new("RGB", (1, 1), (0, 255, 0)).save(buf, format="PNG")
+    png_bytes = buf.getvalue()
+
+    r = client.post(
+        "/inbound/detect",
+        files={"file": ("test.png", png_bytes, "image/png")},
+    )
+    assert r.status_code in (401, 403)
