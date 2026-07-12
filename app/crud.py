@@ -114,11 +114,22 @@ def schema_to_orm_kwargs(schema: BaseModel, exclude: Iterable[str] = ()) -> dict
 
 
 def orm_to_schema_dict(row: Any, schema_cls: Type[SCHEMA]) -> dict:
-    """将 ORM Row 转为 camelCase 字典（供 Pydantic 校验 / JSON 输出）。"""
-    return {
-        fname: getattr(row, camel_to_snake(fname), None)
-        for fname in schema_cls.model_fields
-    }
+    """将 ORM Row 转为 camelCase 字典（DateTime 字段序列化为 UTC ISO Z）。
+
+    关键：pull 响应中每个 row 的 datetime 字段必须以 'Z' 结尾（cross-repo
+    conventions.md §1）。ORM 列存的是 naive UTC，FastAPI 默认 JSON 编码器
+    会输出 naive ISO（无 Z），App 端 `UtcDateTimeConverter.fromJson` 用
+    `DateTime.parse(json).toUtc()` 在本地时区下会减 8 小时 → 软删时间偏移 bug。
+
+    修法：逐字段判断，datetime 实例走 `_dt_to_iso_z` 强转。
+    """
+    out: dict = {}
+    for fname in schema_cls.model_fields:
+        val = getattr(row, camel_to_snake(fname), None)
+        if isinstance(val, datetime):
+            val = _dt_to_iso_z(val)
+        out[fname] = val
+    return out
 
 
 def orm_to_schema(row: Any, schema_cls: Type[SCHEMA]) -> SCHEMA:
