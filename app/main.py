@@ -23,6 +23,7 @@ from app.routers import (
     dose_logs,
     dose_schedules,
     inbound,
+    inbound_detect,
     medications,
     memos,
     members,
@@ -75,6 +76,7 @@ app.include_router(categories.router)
 app.include_router(products.router)
 app.include_router(stock_batches.router)
 app.include_router(inbound.router)
+app.include_router(inbound_detect.router)
 app.include_router(outbound.router)
 app.include_router(medications.router)
 app.include_router(dose_schedules.router)
