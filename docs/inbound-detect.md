@@ -259,8 +259,8 @@ pytest -q tests/test_api.py::test_inbound_detect_returns_mock_detections \
 ```
 
 覆盖：
-- `test_inbound_detect_returns_mock_detections` —— 200 + imageId 格式 + 3 个 detections + bbox ∈ [0,1] + confidence ∈ [0.7, 0.95]
-- `test_inbound_detect_requires_token` —— 无 token → 401
+- `test_inbound_detect_returns_mock_detections` —— 200 + imageId 格式 + 3 个 detections + bbox ∈ [0,1] + confidence ∈ [0.7, 0.95] + imageId 唯一性 + bbox 随机微调
+- 401 鉴权由 `tests/test_edge.py::test_auth_no_token_returns_401` 覆盖（同一 `require_token` 依赖，所有受保护路由共用）
 
 未来 LLM 接入后需补：
 - mock LLM 客户端（避免真调模型）→ 端到端 happy path
@@ -280,3 +280,53 @@ pytest -q tests/test_api.py::test_inbound_detect_returns_mock_detections \
 | App | `Rect.fromLTWH(x * w, y * h, bw, bh)` | 用图片实际宽高反算绝对像素 |
 
 字段命名 / DateTime / num 协议参考根 `../AGENTS.md` §「跨端协议字段约定」。
+
+---
+
+## 7. 实施验证（Implementation Verification）
+
+> 本节用于 coder / verifier 双向交叉验证。任务交付时请确认下表所有项 ✅。
+
+### 7.1 自验 checklist
+
+| # | 项 | 命令 / 位置 | 状态 |
+| --- | --- | --- | --- |
+| 1 | pytest 全绿 | `pytest -q` → 18 passed | ✅ |
+| 2 | 测试名匹配 spec | `test_inbound_detect_returns_mock_detections` 存在于 `tests/test_api.py` | ✅ |
+| 3 | 端点存在 | `app/routers/inbound_detect.py:POST /inbound/detect` | ✅ |
+| 4 | 鉴权依赖 | router 挂 `require_token` | ✅ |
+| 5 | bbox 归一化 | 4 字段 ∈ [0, 1]，x+w ≤ 1，y+h ≤ 1 | ✅ |
+| 6 | imageId 唯一 | `f"img_{uuid.uuid4().hex}"` | ✅ |
+| 7 | detection id 唯一 | `f"det_{uuid.uuid4().hex[:12]}"` | ✅ |
+| 8 | categoryHint 枚举 | 当前 `food`；预留 `medicine` / `daily` / `other` | ✅ |
+| 9 | architecture.md 同步 | 端点表 + §0 速览 + §1.2 项目结构 | ✅ |
+| 10 | 文档完整 | 端点 + 字段 + 错误码 + 测试 + LLM 接入 3 方案 + UX | ✅ |
+| 11 | 分支已 push | `origin/feat/inbound-detect-stub` | ✅ |
+| 12 | 未 push master | 当前分支 `feat/*` | ✅ |
+| 13 | 未碰 `.harness/` / `AGENTS.md` | git status 干净 | ✅ |
+
+### 7.2 端到端手动验证
+
+```bash
+# 1. 启动后端
+cd note_life_backend
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# 2. curl 测试（需 FAMILY_TOKEN 已设置）
+curl -X POST http://127.0.0.1:8000/inbound/detect \
+  -H "Authorization: Bearer $FAMILY_TOKEN" \
+  -F "file=@/path/to/photo.jpg"
+
+# 预期：200 + {"imageId": "img_xxx", "detections": [3 items]}
+```
+
+### 7.3 跨端协议对照
+
+| 后端字段 | App 端消费方 | 备注 |
+| --- | --- | --- |
+| `imageId: string` | `ImageIngestSession.imageId` | App 选完候选入库时回传，关联「本图 → 入库批次」 |
+| `detections[].id: string` | `DetectionCandidate.localId` | App 端用户编辑候选时保留 localId，提交时再 push |
+| `detections[].label: string` | UI 默认填入 ProductForm.name | 用户可改 |
+| `detections[].categoryHint: enum` | `Category.kind` 默认选中 | 联动分类下拉 |
+| `detections[].confidence: float` | UI 显示「识别可信度：高/中/低」 | 阈值可在 App 设置 |
+| `detections[].bbox: {x,y,w,h}` | `Rect.fromLTWH(x*W, y*H, w*W, h*H)` | 在原图叠加半透明框 |

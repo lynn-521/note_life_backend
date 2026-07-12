@@ -12,7 +12,7 @@
 | # | 主题 | 一句话结论 |
 |---|------|-----------|
 | 1 | 后端形态 | 单进程 FastAPI + 单文件 SQLite（`/app/data/app.db`），无外部依赖，Docker 一键起 |
-| 2 | 端点 | 18 个资源路由（CRUD + 批量 upsert）+ `/sync` + `/stock/*` 聚合 + `/healthz` |
+| 2 | 端点 | 18 个资源路由（CRUD + 批量 upsert）+ `/sync` + `/stock/*` 聚合 + `/inbound/detect`（拍照多物识别 stub）+ `/healthz` |
 | 3 | 同步协议 | `POST /sync/pull?since=` 拉变更、`POST /sync/push` 批量 upsert；**整行 LWW（updatedAt+version）**，软删走 `deletedAt`，流水类 append-only 并集 |
 | 4 | 鉴权 | **家庭共享密钥 `FAMILY_TOKEN`**（Bearer）；`/healthz` 公开，其余全鉴权；CORS 默认 `*` 允许家庭多端 |
 | 5 | 库存 | **不存绝对值**：`GET /stock/levels` = Σ入库 − Σ出库；`/stock/expiring`、`/stock/low` 预警查询；计算全下沉接口层 |
@@ -48,11 +48,13 @@ backend/
 │   ├── health.py               # GET /healthz（App 切网探测）
 │   ├── sync.py                 # POST /sync/pull、POST /sync/push（LWW 合并）
 │   ├── stock.py                # GET /stock/levels、/stock/expiring、/stock/low
+│   ├── inbound_detect.py       # POST /inbound/detect 多物识别 stub（预留 LLM 接入）
 │   ├── seed.py                 # 首启动种子（成员 爸/妈/宝/奶/爷 + 分类 食物/药品/日用品/其他）
 │   └── routers/                # 按资源分路由（见 §1.5）
 │       ├── __init__.py
 │       ├── members.py          categories.py      products.py
 │       ├── stock_batches.py    inbound.py          outbound.py
+│       ├── inbound_detect.py   # POST /inbound/detect（multipart 入参）
 │       ├── medications.py      dose_schedules.py   dose_logs.py
 │       ├── recipes.py          recipe_cookable_by.py  recipe_ingredients.py
 │       ├── daily_meals.py      memos.py
@@ -184,6 +186,7 @@ MemberRole     : admin | member
 | products | `GET/POST /products` · `GET/PUT/DELETE /products/{id}` · `POST /products/bulk` | 同上 | `Product` | `Product` |
 | stock_batches | `GET/POST /stock_batches` · …/`{id}` · `/stock_batches/bulk` | 批次 | `StockBatch` | `StockBatch` |
 | inbound | `GET/POST /inbound` · …/`{id}` · `/inbound/bulk` | 入库流水（append-only） | `InboundOrder` | `InboundOrder` |
+| **inbound_detect** | `POST /inbound/detect` | 拍照入库多物识别（**MVP stub**；预留 LLM 接入） | `multipart/form-data`（字段 `file`） | `{imageId, detections[{id,label,categoryHint,confidence,bbox}]}`（bbox 归一化 [0,1]） |
 | outbound | `GET/POST /outbound` · …/`{id}` · `/outbound/bulk` | 出库流水（append-only） | `OutboundOrder` | `OutboundOrder` |
 | medications | `GET/POST /medications` · …/`{id}` · `/medications/bulk` | 用药计划 | `Medication` | `Medication` |
 | dose_schedules | `GET/POST /dose_schedules` · …/`{id}` · `/bulk` | 排程 | `DoseSchedule` | `DoseSchedule` |

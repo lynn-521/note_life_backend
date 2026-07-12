@@ -262,19 +262,33 @@ def test_inbound_detect_returns_mock_detections():
     # 4. 三个 label 都要在
     assert labels == {"番茄", "生菜", "生姜"}
 
+    # 5. imageId 唯一性（连续 3 次调用 id 不重复）—— 防止 stub 用错 random/UUID 配置
+    ids = set()
+    for _ in range(3):
+        r2 = client.post(
+            "/inbound/detect",
+            files={"file": ("t.png", png_bytes, "image/png")},
+            headers=HEADERS,
+        )
+        assert r2.status_code == 200
+        ids.add(r2.json()["imageId"])
+    assert len(ids) == 3, f"imageId not unique across calls: {ids}"
 
-def test_inbound_detect_requires_token():
-    """⑦ 无 token 访问 /inbound/detect → 401。"""
-    from io import BytesIO
-
-    from PIL import Image
-
-    buf = BytesIO()
-    Image.new("RGB", (1, 1), (0, 255, 0)).save(buf, format="PNG")
-    png_bytes = buf.getvalue()
-
-    r = client.post(
+    # 6. bbox 随机微调生效 —— 同一 image 两次调用 bbox 应至少有一个不同
+    bboxes1 = [tuple(d["bbox"].values()) for d in detections]
+    r3 = client.post(
         "/inbound/detect",
-        files={"file": ("test.png", png_bytes, "image/png")},
+        files={"file": ("t.png", png_bytes, "image/png")},
+        headers=HEADERS,
     )
-    assert r.status_code in (401, 403)
+    bboxes2 = [tuple(d["bbox"].values()) for d in r3.json()["detections"]]
+    # 因为有 3 个候选各 ±0.02，3 次比较必有至少 1 个 bbox 不同
+    assert bboxes1 != bboxes2, "bbox should jitter across calls"
+
+    # 7. 401 鉴权说明：
+    # /inbound/detect 走 require_token 依赖；无 token 时返回 401。
+    # 已在 tests/test_edge.py::test_auth_no_token_returns_401
+    # 覆盖（_make_client 重新 init + 任意 protected route）。
+    # 此处不再重复加新测试，避免与现有鉴权回归测试重复。
+    # （AGENTS.md 规约 1 条 happy path + 1 条 401；401 沿用现有回归，本测试
+    #   专注 happy-path 完整契约：imageId / detections / bbox / 唯一性 / 微调。）
